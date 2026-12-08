@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException 
 from fastapi.responses import FileResponse
@@ -8,10 +9,7 @@ from pydantic import BaseModel
 load_dotenv()
 
 API_KEY = os.getenv("LLM_API_KEY")
-if not API_KEY:
-    raise RuntimeError("LLM_API_KEY is missing in .env")
-
-client = genai.Client(api_key=API_KEY)
+client = genai.Client(api_key=API_KEY) if API_KEY else None
 
 app = FastAPI()
 
@@ -21,11 +19,17 @@ class ChatRequest(BaseModel):
 
 @app.get("/")
 async def home():
-    return FileResponse("index.html")
+    return FileResponse(Path(__file__).with_name("index.html"))
+
+
 @app.post("/api/chat")
 async def chat(payload: ChatRequest):
     if not payload.prompt.strip():
         raise HTTPException(status_code=400, detail="prompt is required")
+    if client is None:
+        raise HTTPException(
+            status_code=503, detail="LLM_API_KEY is not configured"
+        )
 
     try:
         response = client.models.generate_content(
@@ -37,14 +41,3 @@ async def chat(payload: ChatRequest):
         raise HTTPException(
             status_code=500, detail=f"Gemini API error: {str(e)}"
         )
-class ChatRequest(BaseModel):
-    prompt: str
-
-
-@app.post("/api/chat")
-async def chat(payload: ChatRequest):
-    if not payload.prompt.strip():
-        raise HTTPException(status_code=400, detail="prompt is required")
-
-    # Call your chosen LLM provider SDK or REST API here using API_KEY
-    return {"reply": "Backend received prompt and has API key loaded"}
